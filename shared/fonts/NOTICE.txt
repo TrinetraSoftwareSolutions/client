@@ -1,0 +1,8 @@
+Fonts in this folder
+
+OpenMono-*.woff2 and OpenMonoKinky-*.woff2: OpenMono (https://github.com/anomalyco/openmono),
+SIL Open Font License 1.1 (OFL.txt). Subset to the characters the consoles use.
+
+OpenMonoIcons.woff2: icons from Microsoft's codicons (https://github.com/microsoft/vscode-codicons),
+CC-BY-4.0 (codicons-LICENSE.txt), as scaled and re-coded by the Nerd Fonts patcher in OpenMono Nerd,
+then subset by Trinetra to the navigation icons only. No icon was redrawn.

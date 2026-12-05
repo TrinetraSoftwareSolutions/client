@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com; font-src 'self' data:; connect-src 'self' https://cyberdesk.tail234579.ts.net; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'self' blob:">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Trinetra Client Console</title>
+  <link rel="stylesheet" href="./shared/styles.css">
+  <link rel="icon" type="image/png" sizes="32x32" href="./shared/brand/favicon-32.png">
+  <link rel="apple-touch-icon" href="./shared/brand/apple-touch-icon.png">
+  <link rel="stylesheet" href="./shared/vendor/leaflet/leaflet.css">
+  <script src="./shared/vendor/leaflet/leaflet.js"></script>
+  <script src="./shared/vendor/jspdf.umd.min.js"></script>
+  <script src="./shared/vendor/jspdf.plugin.autotable.min.js"></script>
+</head>
+<body>
+  <div id="auth-view" class="page-center hidden">
+    <div class="card auth-card" id="auth-card">
+      <div class="brand" style="margin-bottom:18px">
+        <img class="brand-logo" src="./shared/brand/logo-96.png" srcset="./shared/brand/logo-96.png 1x, ./shared/brand/logo-192.png 2x" width="44" height="36" alt="Trinetra">
+        <div>
+          <div class="word">TRINETRA</div>
+          <div class="sub" id="auth-sub">CLIENT CONSOLE</div>
+        </div>
+        <span class="spacer"></span>
+        <button class="btn btn-sm btn-ghost hidden" id="server-cfg-btn" type="button" title="Server connection">Server</button>
+      </div>
+      <div id="auth-body"></div>
+    </div>
+  </div>
+
+  <div id="app" class="hidden">
+    <aside class="rail">
+      <div class="rail-head brand">
+        <img class="brand-logo" src="./shared/brand/logo-96.png" srcset="./shared/brand/logo-96.png 1x, ./shared/brand/logo-192.png 2x" width="44" height="36" alt="Trinetra">
+        <div>
+          <div class="word">TRINETRA</div>
+          <div class="sub">CLIENT CONSOLE</div>
+          </div>
+      </div>
+      <nav class="tabs" role="tablist" aria-label="Sections">
+        <button class="tab" role="tab" data-tab="search" aria-selected="true"><span class="ic" aria-hidden="true">&#xEA6D;</span><span>Search</span></button>
+        <button class="tab" role="tab" data-tab="lbs" aria-selected="false"><span class="ic" aria-hidden="true">&#xEB1A;</span><span>LBS</span></button>
+        <button class="tab" role="tab" data-tab="cases" aria-selected="false"><span class="ic" aria-hidden="true">&#xEAAC;</span><span>Cases</span></button>
+        <button class="tab" role="tab" data-tab="tools" aria-selected="false"><span class="ic" aria-hidden="true">&#xEB6D;</span><span>Tools</span></button>
+        <button class="tab" role="tab" data-tab="datasets" aria-selected="false"><span class="ic" aria-hidden="true">&#xEACE;</span><span>Datasets</span></button>
+        <button class="tab" role="tab" data-tab="history" aria-selected="false"><span class="ic" aria-hidden="true">&#xEA82;</span><span>History</span></button>
+      </nav>
+      <div class="rail-foot">
+        <span class="tag muted hidden" id="backend-badge"></span>
+        <div class="who"><b id="who-name"></b><span id="who-id"></span></div>
+        <button class="btn btn-sm btn-ghost" id="logout-btn" type="button"><span class="ic" aria-hidden="true">&#xEA6E;</span>Sign out</button>
+      </div>
+    </aside>
+    <div class="stage">
+      <header class="page-head"><h1 id="page-title"></h1></header>
+      <main id="main"></main>
+    </div>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toasts" aria-live="polite"></div>
+
+  <script src="./shared/logo.js"></script>
+  <script src="./shared/qrcode.js"></script>
+  <script src="./shared/report.js"></script>
+  <script src="./shared/lbs.js"></script>
+  <script src="./shared/pdf.js"></script>
+  <script src="./shared/tools_telecom.js"></script>
+  <script src="./shared/tools_finance.js"></script>
+  <script src="./shared/tools_geo_net.js"></script>
+  <script src="./shared/tools_utils.js"></script>
+  <script src="./shared/xlsx.js"></script>
+  <script src="./shared/cdr_engine.js"></script>
+  <script src="./tools_ui.js"></script>
+  <script src="./tools_ui_modules.js"></script>
+  <script src="./custom_ui.js"></script>
+  <script src="./case_store.js"></script>
+  <script src="./cases_ui.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
