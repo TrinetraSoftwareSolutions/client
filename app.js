@@ -44,7 +44,6 @@
       cachedAt: null,
       model: null,
       shareModel: null,
-      viewMode: 'screen',
       selectedHolder: 0,
       holdersCache: {},
       osintCollected: null,
@@ -613,8 +612,7 @@
   function finishModel(model) {
     if (!model) return model;
     if (state.user) {
-      model.generatedBy = [state.user.name, state.user.designation, state.user.station].filter(Boolean).join(', ') +
-        (state.user.clientCode ? ' · ' + state.user.clientCode : '');
+      model.generatedBy = state.user.clientCode || '';
     }
     return model;
   }
@@ -847,8 +845,8 @@
     var summary = TRN.clientSummary(results, s.q, s.caseRef);
     var screen = TRN.clientScreen(summary, full);
     screen.generatedAt = s.at;
-    s.model = finishModel(s.viewMode === 'full' ? TRN.clientView(full) : screen);
-    var shareBase = TRN.clientShare(screen) || (s.viewMode === 'full' ? TRN.clientView(full) : screen);
+    s.model = finishModel(screen);
+    var shareBase = TRN.clientShare(screen) || screen;
     shareBase.generatedAt = s.at;
     s.shareModel = finishModel(shareBase);
   }
@@ -998,7 +996,6 @@
       '<div class="report-bar">' +
         '<h2 style="margin:0">Report</h2>' +
         '<span class="spacer"></span>' +
-        (isSearch ? '<select id="rp-view"><option value="screen"' + (s.viewMode === 'screen' ? ' selected' : '') + '>Summary view</option><option value="full"' + (s.viewMode === 'full' ? ' selected' : '') + '>Full detail</option></select>' : '') +
         (isSearch && typeof TRN_TOOLS !== 'undefined' && /^[6-9]\d{9}$/.test((s.q || '').replace(/\D/g, '').slice(-10)) ? '<button class="btn btn-sm" id="rp-mni" type="button">360° MNI</button>' : '') +
         (isSearch ? '<button class="btn btn-sm" id="rp-refresh" type="button">Refresh live</button>' : '') +
         '<button class="btn btn-sm" id="rp-osint" type="button">OSINT probe</button>' +
@@ -1010,13 +1007,6 @@
       TRN.reportBodyHtml(s.model) +
       '<p class="small rp-disclaimer">' + esc(TRN.DISCLAIMER) + '</p>';
 
-    if ($('#rp-view', card)) {
-      $('#rp-view', card).addEventListener('change', function (e) {
-        s.viewMode = e.target.value;
-        rebuildSearchModel();
-        showReport(s);
-      });
-    }
     if ($('#rp-refresh', card)) {
       $('#rp-refresh', card).addEventListener('click', function (ev) {
         runLookups(s.q.trim(), s.targets, ev.currentTarget, { fresh: true, history: true });

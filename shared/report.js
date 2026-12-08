@@ -1530,7 +1530,14 @@ var TRN = (function () {
       } else if (b.type === 'kv') {
         if (/^Source$/i.test(b.title || '')) b.title = 'Other details';
         // the full label ("Media › Customer photo") and its last part ("Review reason") are both checked
-        b.rows = (b.rows || []).filter(function (r) { var k = String(r[0]); return !CLIENT_DROP_ROW.test(k) && !CLIENT_DROP_ROW.test(k.replace(/^.*›\s*/, '')); });
+        b.rows = (b.rows || []).filter(function (r) { var k = String(r[0]); return !CLIENT_DROP_ROW.test(k) && !CLIENT_DROP_ROW.test(k.replace(/^.*›\s*/, '')); })
+          .map(function (r) {
+            if (String(r[0]) === 'Tenure') {
+              var endPart = clean(String(r[1] || '').split('→').pop());
+              return ['Possible Service End Date', (!endPart || endPart === '?') ? NOT_RECORDED : endPart];
+            }
+            return r;
+          });
       } else if (b.type === 'table' || b.type === 'timeline') {
         if (/^How the search ran$/i.test(b.title || '')) return false;
         var keep = (b.head || []).map(function (h) { return !CLIENT_DROP_COL.test(h); });
@@ -1580,6 +1587,115 @@ var TRN = (function () {
       var parts = [x.address, x.city, x.state, x.pincode].map(clean).filter(Boolean);
       return parts.filter(function (p, i) { return !parts.slice(0, i).some(function (q) { return q.toLowerCase().indexOf(p.toLowerCase()) !== -1; }); }).join(', ');
     }
+    function fieldClean(v) {
+      var s = tidyValue('', clean(v));
+      return s && !PLACEHOLDER.test(s) ? s : '';
+    }
+    function pickObjField(obj, keyRe, depth) {
+      if (!obj || (depth || 0) > 2) return '';
+      if (typeof obj === 'string') {
+        var trimmed = obj.trim();
+        if (!trimmed) return '';
+        if (trimmed.charAt(0) === '{' || trimmed.charAt(0) === '[') {
+          try { return pickObjField(JSON.parse(trimmed), keyRe, (depth || 0) + 1); } catch (e) {}
+        }
+        return '';
+      }
+      if (Array.isArray(obj)) {
+        for (var i = 0; i < obj.length; i++) {
+          var v = pickObjField(obj[i], keyRe, (depth || 0) + 1);
+          if (v) return v;
+        }
+        return '';
+      }
+      if (typeof obj === 'object') {
+        var keys = Object.keys(obj);
+        for (var j = 0; j < keys.length; j++) {
+          var k = keys[j];
+          if (keyRe.test(k) && (typeof obj[k] !== 'object' || obj[k] == null)) {
+            var val = fieldClean(obj[k]);
+            if (val) return val;
+          }
+        }
+        for (var j2 = 0; j2 < keys.length; j2++) {
+          var sub = obj[keys[j2]];
+          if (sub && typeof sub === 'object') {
+            var nested = pickObjField(sub, keyRe, (depth || 0) + 1);
+            if (nested) return nested;
+          }
+        }
+      }
+      return '';
+    }
+    function tenureNationality(t) {
+      return fieldClean(t.nationality) ||
+        pickObjField(t.identityExtra, /^(nationality|citizenship|nationality_raw|nationalityRaw)$/i, 0) ||
+        pickObjField(t.kycInfo, /^(nationality|citizenship|nationality_raw|nationalityRaw)$/i, 0) ||
+        pickObjField(t.extraFields, /nationalit|citizenship/i, 0);
+    }
+    function osintNationality(x) {
+      var v = fieldClean(x.nationality) || pickObjField(x.extra, /nationalit|citizenship/i, 0);
+      if (v) return v;
+      if (typeof x.extra === 'string') {
+        var m = x.extra.match(/\b(?:nationality|citizenship)\s*[:=]\s*([^|;\n,]+)/i);
+        if (m) return fieldClean(m[1]);
+      }
+      return '';
+    }
+    function holderEndDate(segs) {
+      var ends = (segs || []).map(function (t) { return fieldClean(t.chronoEnd); }).filter(Boolean).sort();
+      return ends.length ? ends[ends.length - 1] : '';
+    }
+    function dedupeTokens(list) {
+      var out = [], seen = {};
+      (list || []).forEach(function (item) {
+        String(item || '').split(/\s*,\s*/).forEach(function (part) {
+          var s = fieldClean(part);
+          var k = s.toLowerCase();
+          if (s && !seen[k]) { seen[k] = true; out.push(s); }
+        });
+      });
+      return out.join(', ');
+    }
+    function tenureCustomerType(t) {
+      return fieldClean(t.customerType || t.custType) ||
+        pickObjField(t.identityExtra, /^(customer_?type|cust_?type|subscriber_?type|customer_?category|user_?type|type_?of_?customer)$/i, 0) ||
+        pickObjField(t.kycInfo, /^(customer_?type|cust_?type|subscriber_?type|customer_?category|user_?type|type_?of_?customer)$/i, 0) ||
+        pickObjField(t.activationInfo, /^(customer_?type|cust_?type|subscriber_?type|customer_?category)$/i, 0) ||
+        pickObjField(t.lifecycleInfo, /^(customer_?type|cust_?type|subscriber_?type|customer_?category)$/i, 0) ||
+        pickObjField(t.extraFields, /customer.?type|cust.?type|subscriber.?type|customer.?category/i, 0);
+    }
+    function osintCustomerType(x) {
+      return fieldClean(x.customerType) || pickObjField(x.extra, /customer.?type|cust.?type|subscriber.?type/i, 0);
+    }
+    function niceRecordType(raw) {
+      var s = fieldClean(String(raw || '').replace(/_/g, ' '));
+      if (!s) return '';
+      if (/^(ftth|m2m|sim|gsm|cdma|voip)$/i.test(s)) return s.toUpperCase();
+      return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+    }
+    function tenureConnection(t) {
+      var conn = fieldClean(t.connectionType || t.connection || t.serviceType) ||
+        pickObjField(t.lifecycleInfo, /^(connection_?type|conn_?type|connection|service_?type|plan_?type|prepaid_?postpaid|subscriber_?plan|line_?type)$/i, 0) ||
+        pickObjField(t.activationInfo, /^(connection_?type|conn_?type|connection|service_?type|plan_?type|prepaid_?postpaid|subscriber_?plan)$/i, 0) ||
+        pickObjField(t.simIds, /^(connection_?type|service_?type|plan_?type|sim_?type)$/i, 0) ||
+        pickObjField(t.kycInfo, /^(connection_?type|service_?type|plan_?type|prepaid_?postpaid)$/i, 0) ||
+        pickObjField(t.extraFields, /connection.?type|service.?type|plan.?type|prepaid|postpaid/i, 0);
+      var status = tidyValue('Status', clean(t.statusSet)) ||
+        pickObjField(t.lifecycleInfo, /^(status|connection_?status|conn_?status|service_?status)$/i, 0);
+      var rtRaw = String(t.recordType || '').trim();
+      var rtNice = niceRecordType(rtRaw);
+      var parts = [];
+      if (rtNice && !/^mobile$/i.test(rtRaw)) parts.push(rtNice);
+      if (conn) parts.push(conn);
+      if (status) parts.push(status);
+      if (!parts.length && rtNice) parts.push(rtNice);
+      return dedupeTokens(parts);
+    }
+    function osintConnection(x) {
+      return fieldClean(x.connectionType || x.connection || x.lineType) ||
+        pickObjField(x.extra, /connection.?type|service.?type|plan.?type|line.?type|prepaid|postpaid/i, 0);
+    }
     var sections = [], used = {};
     (results || []).forEach(function (r) {
       if (!r || !r.ok || r.apiId !== 'SDR' || !r.result) return;
@@ -1613,7 +1729,12 @@ var TRN = (function () {
           })],
           ['Email', first(function (t) { return t.emailId; }) || fromList(os, function (x) { return x.email; })],
           ['Present Address', present],
-          ['Permanent Address', perm && perm === present ? 'Same as present address' : perm]] });
+          ['Permanent Address', perm && perm === present ? 'Same as present address' : perm],
+          ['Gender', first(function (t) { return fieldClean(t.gender) || pickObjField(t.identityExtra, /^(gender|sex)$/i, 0) || pickObjField(t.extraFields, /^(gender|sex)$/i, 0); }) || fromList(os, function (x) { return fieldClean(x.gender); })],
+          ['Nationality', first(tenureNationality) || fromList(os, osintNationality)],
+          ['Customer Type', first(tenureCustomerType) || fromList(os, osintCustomerType)],
+          ['Connection', first(tenureConnection) || fromList(os, osintConnection)],
+          ['Possible Service End Date', holderEndDate(segs)]] });
       });
     });
     osintOrder.forEach(function (ph) {
@@ -1626,7 +1747,12 @@ var TRN = (function () {
         ['Guardian', ''],
         ['Email', fromList(os, function (x) { return x.email; })],
         ['Present Address', fromList(os, osintAddr)],
-        ['Permanent Address', '']] });
+        ['Permanent Address', ''],
+        ['Gender', fromList(os, function (x) { return fieldClean(x.gender); })],
+        ['Nationality', fromList(os, osintNationality)],
+        ['Customer Type', fromList(os, osintCustomerType)],
+        ['Connection', fromList(os, osintConnection)],
+        ['Possible Service End Date', '']] });
     });
     if (!sections.length) return null;
     var many = sections.filter(function (x) { return x.which === null; }).length > 1;
@@ -1639,9 +1765,9 @@ var TRN = (function () {
     });
     return { title: 'Lookup report', kind: 'osint', query: query, caseRef: caseRef || '', sources: [], blocks: blocks };
   }
-  var OSINT_FIELDS = ['Name', 'Date of Birth', 'Guardian', 'Email', 'Present Address', 'Permanent Address', 'Operator & Circle'];
-  var OSINT_GROUPS = [['Name', 'Date of Birth', 'Guardian', 'Email'], ['Present Address', 'Permanent Address'], ['Operator & Circle']];
-  var OSINT_MONO = { 'Name': 1, 'Date of Birth': 1, 'Guardian': 1, 'Email': 1 };
+  var OSINT_FIELDS = ['Name', 'Date of Birth', 'Gender', 'Nationality', 'Customer Type', 'Guardian', 'Email', 'Present Address', 'Permanent Address', 'Operator & Circle', 'Connection', 'Possible Service End Date'];
+  var OSINT_GROUPS = [['Name', 'Date of Birth', 'Gender', 'Nationality', 'Customer Type', 'Guardian', 'Email'], ['Present Address', 'Permanent Address'], ['Operator & Circle', 'Connection', 'Possible Service End Date']];
+  var OSINT_MONO = { 'Name': 1, 'Date of Birth': 1, 'Gender': 1, 'Nationality': 1, 'Customer Type': 1, 'Guardian': 1, 'Email': 1, 'Connection': 1, 'Possible Service End Date': 1 };
   var LIST_DROP = /^(Activation date|Tenure|Date of birth( \(age\))?|Guardian)$/i;     // left out of the shared number lists
   var SCREEN_LIST_DROP = /^(Activation date|Tenure)$/i;                                // ...and of the Client Console's page
   var LIST_VERDICT = /^(Confidence|Relation|Assessment|Link)$/i;                       // shown bold there
@@ -1919,6 +2045,7 @@ var TRN = (function () {
     out.blocks = full.blocks.filter(function (b) { return b.type === 'timeline'; }).concat(summary.blocks);
     full.blocks.forEach(function (b) {
       // holder note + "More details" button sit below the crime section on a first search (user, 2026-11-28)
+      if (b.type === 'note' && /^Cached result from /.test(String(b.text || ''))) { out.blocks.unshift(b); return; }
       if (b.type === 'action' || (b.type === 'note' && /^(Current|Previous) holder only/.test(String(b.text || '')))) { tail.push(b); return; }
       if (b.type === 'heading' && b.level !== 2) { inKeep = /^(Crime|Public OSINT|OSINT Collection)/i.test(String(b.text || '')); if (inKeep) out.blocks.push(b); return; }
       if (inKeep) { out.blocks.push(b); return; }
