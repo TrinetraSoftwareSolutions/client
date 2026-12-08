@@ -1031,7 +1031,7 @@
     }
     $('#rp-osint', card).addEventListener('click', function (ev) {
       var ents = TRN.extractOsintEntities(s.model);
-      collectOsintForReport(s, ents.length ? ents : { query: s.model.query }, ev.currentTarget, false);
+      collectOsintForReport(s, (ents && ents.items && ents.items.length) ? ents : { query: s.model.query }, ev.currentTarget, false);
     });
     $('#rp-copy', card).addEventListener('click', function () {
       var fmt = $('#rp-fmt', card).value;

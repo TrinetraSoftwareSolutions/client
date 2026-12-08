@@ -1167,9 +1167,20 @@ var TRN = (function () {
         } else if (f.provider === 'wikidata' && (f.data.matches || []).length) {
           blocks.push({ type: 'table', title: 'Wikidata matches', head: ['Entity', 'Description', 'Link'],
             rows: f.data.matches.map(function (m) { return [m.label, m.description, m.url ? { link: m.url, text: 'Wikidata' } : '']; }) });
-        } else if (f.provider === 'google_cse' && (f.data.results || []).length) {
-          blocks.push({ type: 'table', title: 'Public web mentions', head: ['Title', 'Snippet', 'Link'],
+        } else if (Array.isArray(f.data.results) && f.data.results.length) {
+          var tblTitle = f.provider === 'hn_search' ? 'Hacker News mentions' : f.provider === 'duckduckgo_ia' ? 'DuckDuckGo references' : 'Public web mentions';
+          blocks.push({ type: 'table', title: tblTitle, head: ['Title', 'Snippet', 'Link'],
             rows: f.data.results.map(function (r) { return [r.title, r.snippet, r.link ? { link: r.link, text: 'Open' } : '']; }) });
+        } else if (f.provider === 'keybase' && (f.data.proofs || []).length) {
+          blocks.push({ type: 'table', title: 'Keybase verified proofs', head: ['Service', 'Handle'],
+            rows: f.data.proofs.map(function (p) { return [p.service, p.handle]; }) });
+        } else if (f.provider === 'shodan_internetdb' && ((f.data.vulns || []).length || (f.data.hostnames || []).length)) {
+          blocks.push({ type: 'kv', title: 'Shodan InternetDB details', rows: [
+            ['Ports', (f.data.ports || []).join(', ')],
+            ['Hostnames', (f.data.hostnames || []).join(', ')],
+            ['Known CVEs', (f.data.vulns || []).join(', ')],
+            ['Tags', (f.data.tags || []).join(', ')]
+          ].filter(function (r) { return r[1]; }) });
         } else if (f.provider === 'github_email' && (f.data.users || []).length) {
           blocks.push({ type: 'table', title: 'GitHub accounts', head: ['Username', 'Profile'],
             rows: f.data.users.map(function (u) { return [u.login, u.url ? { link: u.url, text: 'GitHub' } : '']; }) });
@@ -1211,7 +1222,21 @@ var TRN = (function () {
   function hasData(res) {
     if (isEmpty(res)) return false;
     if (typeof res !== 'object' || Array.isArray(res)) return true;
-    return Object.keys(res).some(function (k) { return !/notFound/i.test(k) && k !== 'matchedNumbers' && !isEmpty(res[k]); });
+    if ('tenure' in res || 'keyMatches' in res) {
+      return ['tenure', 'associates', 'samePerson', 'family', 'listedBy', 'referenceNumbers', 'linkedNumbers', 'keyMatches']
+        .some(function (k) { return !isEmpty(res[k]); });
+    }
+    if (Array.isArray(res.subjects)) return res.subjects.some(function (s) { return s && !isEmpty(s.matches); });
+    if (Array.isArray(res.cases)) return !isEmpty(res.cases);
+    if (Array.isArray(res.entities) && 'query' in res) return !isEmpty(res.entities);
+    if (Array.isArray(res.entries) && 'pageSize' in res) return !isEmpty(res.entries);
+    if (Array.isArray(res.rows) && ('phone' in res || 'query' in res)) return !isEmpty(res.rows);
+    if (Array.isArray(res.trains)) return !isEmpty(res.trains);
+    return Object.keys(res).some(function (k) {
+      return !/notFound/i.test(k) &&
+        !/^(matchedNumbers|currentOwnerOnly|otherRecords|listedByTotal|keyMatchesTruncated|restricted|count|total|page|pageSize|pages)$/i.test(k) &&
+        !isEmpty(res[k]);
+    });
   }
   function arrayTable(arr, title) {
     var objs = arr.filter(function (x) { return x && typeof x === 'object'; });
@@ -1272,12 +1297,22 @@ var TRN = (function () {
       if (r.ok && typeof r.result === 'string' && /^\s*[\[{]/.test(r.result)) { try { r.result = JSON.parse(r.result); } catch (e) {} }
       var head = entry.name + ' · ' + (r.label || lk.label || r.fn);
       var argText = (r.args || []).filter(function (a) { return a !== '' && a != null; }).map(function (a) {
+        if (typeof a === 'object') {
+          if (a.items && Array.isArray(a.items)) {
+            return (a.query ? a.query + ' \u00b7 ' : '') + a.items.length + ' item' + (a.items.length === 1 ? '' : 's');
+          }
+          if (a.value) return (a.kind && a.kind !== 'AUTO' ? a.kind + ': ' : '') + a.value;
+          if (a.query) return String(a.query);
+          if (a.refresh || a.forceRefresh) return 'refresh';
+          var ks = Object.keys(a).filter(function (k) { return a[k] !== '' && a[k] != null && a[k] !== false; });
+          return ks.map(function (k) { return humanize(k) + ': ' + a[k]; }).join(' \u00b7 ');
+        }
         if (typeof a !== 'string' || a.charAt(0) !== '{') return a;
         try {
           var o = JSON.parse(a);
           return Object.keys(o).filter(function (k) { return k !== 'idType' || o.idNumber; }).map(function (k) { return humanize(k) + ': ' + o[k]; }).join(' · ');
         } catch (e) { return a; }
-      }).join(' / ');
+      }).filter(Boolean).join(' / ');
       var found = lk.renderer === 'cell' ? !!(r.result && (r.result.results || []).length) : hasData(r.result);
       // the client console's view names the lookup, never the API / data source behind it (clientView)
       var clientHead = r.apiId === 'OSINT_COLLECTION' ? 'Public OSINT' : String(r.label || lk.label || r.fn).replace(/\bLeak records?\b/i, 'Other records');
@@ -1876,7 +1911,7 @@ var TRN = (function () {
   }
 
   function clientScreen(summary, full) {
-    if (!summary) return full;
+    if (!summary) return clientView(full);
     var out = {}, inKeep = false, tail = [];
     Object.keys(full).forEach(function (k) { if (k !== 'blocks') out[k] = full[k]; });
     out.title = summary.title;
